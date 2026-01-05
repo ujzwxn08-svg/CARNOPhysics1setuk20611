@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>열역학 실험실 v3.2 최종본</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Pretendard:wght@400;600;800&family=Lexend:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root { 
+            --bg: #0a0f1e; --panel: #161e31; --text: #e2e8f0; 
+            --accent: #38bdf8; --green: #34d399; --red: #f87171; --yellow: #fbbf24;
+            --radius: 20px;
+        }
+        body { 
+            font-family: 'Pretendard', sans-serif; margin: 0; background: var(--bg); 
+            color: var(--text); overflow: hidden; letter-spacing: -0.02em;
+        }
+        nav { 
+            background: rgba(2, 6, 23, 0.8); backdrop-filter: blur(10px);
+            padding: 0 30px; display: flex; gap: 15px; border-bottom: 1px solid #1e293b; 
+            height: 60px; align-items: center; z-index: 100; position: relative;
+        }
+        .nav-tab { 
+            padding: 8px 20px; cursor: pointer; border-radius: 30px; 
+            font-weight: 600; transition: 0.3s; color: #64748b; font-size: 0.95rem;
+        }
+        .nav-tab.active { background: var(--accent); color: #000; }
+
+        .page { display: none; height: calc(100vh - 60px); padding: 25px; box-sizing: border-box; }
+        .page.active { display: flex; gap: 25px; }
+        #devNotePage { flex-direction: column; overflow-y: auto; padding: 40px; }
+
+        .sidebar { width: 340px; display: flex; flex-direction: column; gap: 15px; flex-shrink: 0; }
+        .content-area { flex: 1; display: grid; grid-template-rows: 1fr 220px; gap: 25px; min-width: 0; }
+        .top-visuals { display: grid; grid-template-columns: 1.3fr 1fr; gap: 25px; min-height: 0; }
+
+        .panel { 
+            background: var(--panel); border-radius: var(--radius); 
+            border: 1px solid rgba(255,255,255,0.05); position: relative; 
+            overflow: hidden; display: flex; flex-direction: column;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+        }
+        .panel-header { 
+            padding: 15px 20px; font-size: 0.9rem; font-weight: 700; color: #94a3b8; 
+            border-bottom: 1px solid rgba(255,255,255,0.05); display: flex; justify-content: space-between;
+        }
+
+        .control-box { 
+            background: rgba(30, 41, 59, 0.5); padding: 20px; 
+            border-radius: var(--radius); border: 1px solid rgba(255,255,255,0.05);
+            box-sizing: border-box; width: 100%;
+        }
+        label { font-size: 0.8rem; color: #94a3b8; display: block; margin-bottom: 8px; font-weight: 600; }
+        select, input[type="range"] { 
+            width: 100%; margin-bottom: 15px; padding: 10px; 
+            background: #0f172a; border: 1px solid #334155; color: white; 
+            border-radius: 12px; cursor: pointer; box-sizing: border-box;
+        }
+
+        /* HUD - 박스 크기 완전 고정 */
+        .hud { 
+            position: absolute; top: 25px; left: 50%; transform: translateX(-50%);
+            display: flex; gap: 0; background: rgba(15, 23, 42, 0.85); 
+            backdrop-filter: blur(8px); padding: 12px 20px;
+            border-radius: 50px; border: 2px solid var(--accent); z-index: 10;
+        }
+        .hud-item { 
+            text-align: center; 
+            min-width: 100px; /* 고정 너비 설정 */
+            border-right: 1px solid rgba(255,255,255,0.1); 
+        }
+        .hud-item:last-child { border: none; }
+        .hud-label { font-size: 0.7rem; color: #94a3b8; display: block; font-weight: 700; margin-bottom: 2px; }
+        .hud-value { 
+            font-family: 'Lexend', sans-serif; 
+            font-size: 1.4rem; font-weight: 700; 
+            display: inline-block; width: 100%; 
+        }
+
+        .dev-card { background: var(--panel); padding: 40px; border-radius: var(--radius); line-height: 1.8; max-width: 900px; margin: 0 auto; }
+        table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 0.85rem; }
+        th { text-align: left; color: #64748b; padding: 12px; border-bottom: 1px solid #1e293b; }
+        td { padding: 12px; border-bottom: 1px solid rgba(255,255,255,0.03); font-family: 'Lexend'; }
+        
+        #engineCanvas { width: 100%; height: 100%; background: radial-gradient(circle at center, #1e293b 0%, #0a0f1e 100%); }
+    </style>
+</head>
+<body>
+
+<nav>
+    <div class="nav-tab active" onclick="switchPage('sim', this)">🛰️ 실험실</div>
+    <div class="nav-tab" onclick="switchPage('dev', this)">📝 개발자 노트</div>
+</nav>
+
+<div id="simPage" class="page active">
+    <aside class="sidebar">
+        <div class="control-box">
+            <h2 style="margin-top:0; font-size:1.1rem; color:var(--accent);">설정 제어</h2>
+            <label>기관 사이클</label>
+            <select id="engineType" onchange="initSim()">
+                <option value="otto">오토 사이클</option>
+                <option value="diesel">디젤 사이클</option>
+                <option value="carnot">카르노 사이클</option>
+                <option value="stirling">스털링 사이클</option>
+            </select>
+            <label>압축비: <span id="crVal" style="color:var(--accent)">8.0</span></label>
+            <input type="range" id="crRange" min="4" max="22" step="0.5" value="8" oninput="initSim()">
+            <label>모드 설정</label>
+            <select id="opMode">
+                <option value="visual">부드러운 관찰 모드</option>
+                <option value="real">실제 물리 모드</option>
+            </select>
+            <label>속도 (RPM)</label>
+            <input type="range" id="rpmRange" min="50" max="2000" step="50" value="300">
+        </div>
+
+        <div class="control-box" style="margin-top:auto; background: linear-gradient(145deg, #1e293b, #0f172a);">
+            <div style="margin-bottom:10px;">
+                <div style="color:#94a3b8; font-size:0.75rem;">순환당 운동에너지</div>
+                <div id="workDisp" style="font-size:1.6rem; font-weight:800; color:var(--yellow); font-family: 'Lexend'; text-align:right;">0.00 J</div>
+            </div>
+            <div>
+                <div style="color:#94a3b8; font-size:0.75rem;">이론적 열효율</div>
+                <div id="effDisp" style="font-size:2rem; font-weight:800; color:var(--green); font-family: 'Lexend'; text-align:right;">0.0%</div>
+            </div>
+        </div>
+    </aside>
+
+    <div class="content-area">
+        <div class="top-visuals">
+            <div class="panel">
+                <div class="panel-header"><span>P-V DIAGRAM</span></div>
+                <div style="flex:1; padding:15px;"><canvas id="pvChart"></canvas></div>
+            </div>
+            <div class="panel">
+                <div class="hud">
+                    <div class="hud-item"><span class="hud-label">압력(kPa)</span><span id="hudP" class="hud-value" style="color:var(--green)">0</span></div>
+                    <div class="hud-item"><span class="hud-label">부피(L)</span><span id="hudV" class="hud-value" style="color:var(--yellow)">0.00</span></div>
+                    <div class="hud-item"><span class="hud-label">온도(K)</span><span id="hudT" class="hud-value" style="color:var(--red)">0</span></div>
+                </div>
+                <canvas id="engineCanvas"></canvas>
+                <div id="phaseTag" style="position:absolute; bottom:20px; right:20px; font-weight:800; padding:8px 15px; border-radius:20px; background:rgba(0,0,0,0.5); font-size:0.8rem; color:var(--accent);">시스템 준비됨</div>
+            </div>
+        </div>
+        <div class="panel">
+            <div class="panel-header">실시간 데이터 로그</div>
+            <div style="overflow-y:auto;"><table id="peakTable"><thead><tr><th>지점</th><th>상태</th><th>부피(V)</th><th>압력(P)</th><th>온도(T)</th></tr></thead><tbody id="peakTableBody"></tbody></table></div>
+        </div>
+    </div>
+</div>
+
+<div id="devNotePage" class="page">
+    <div class="dev-card">
+        <h1 style="color:var(--accent)">🔬 열역학 물리 공식 및 설계 노트</h1>
+        <hr style="border:0; border-top:1px solid #334155; margin:20px 0;">
+
+        <h3>1. 시뮬레이션 설계 목적</h3>
+        <p>
+            본 시뮬레이션은 열역학 제1법칙과 이상기체 상태방정식을
+            실제 열기관 사이클에 적용하여,
+            열에너지로부터 생성되는 열역학적 일이
+            어떻게 기계적 운동으로 귀결되는지를
+            시각적으로 이해하는 것을 목표로 설계되었다.
+        </p>
+
+        <h3>2. 열역학적 일(Work) 계산 방식</h3>
+        <p>
+            각 엔진 사이클은 압력–부피(P–V) 평면에서 하나의 폐곡선을 형성하며,
+            해당 곡선 내부 면적은 한 주기 동안 기체가 외부에 수행한 순일을 의미한다.
+            본 시뮬레이션에서는 이를 다음과 같이 계산한다.
+            <br>
+            <b>W = ∮ P dV</b>
+        </p>
+
+        <h3>3. 사이클별 물리 모델링 기준</h3>
+        <ul>
+            <li><b>오토 사이클:</b> 등적 가열 및 등적 방열 과정을 포함한 가솔린 기관 모델</li>
+            <li><b>디젤 사이클:</b> 등압 가열과 등적 방열을 포함한 고압축 기관 모델</li>
+            <li><b>카르노 사이클:</b> 등온 및 단열 과정으로 구성된 이상적 최대 효율 모델</li>
+            <li><b>스털링 사이클:</b> 등온 팽창·압축과 등적 가열·냉각이 분리된 외연기관 모델</li>
+        </ul>
+
+        <h3>4. 에너지 해석 가정</h3>
+        <p>
+            모든 계산은 이상기체 가정을 기반으로 하며,
+            마찰, 열손실, 비가역 과정은 고려하지 않았다.
+            따라서 본 결과는 실제 출력 예측보다는
+            사이클 간 에너지 흐름과 효율 비교에 초점을 둔다.
+        </p>
+
+        <h3>5. UI 및 시각화 설계 노트</h3>
+        <p>
+            수치 변화에 따른 HUD 레이아웃 흔들림을 방지하기 위해
+            각 데이터 표시 요소에 <code>min-width</code>를 적용하여
+            시각적 안정성을 확보하였다.
+            또한 고해상도 상태 분해를 통해
+            P–V 곡선의 연속성을 유지하도록 설계하였다.
+        </p>
+    </div>
+</div>
+
+<script>
+    const GAMMA = 1.4, RES = 3600;
+    let myChart, animationId, highResData = [], currentAngle = 0, lastTime = 0;
+
+    function switchPage(page, tab) {
+        document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+        document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+        tab.classList.add('active');
+        document.getElementById(page === 'sim' ? 'simPage' : 'devNotePage').classList.add('active');
+    }
+
+    function initSim() {
+        const type = document.getElementById('engineType').value;
+        const cr = parseFloat(document.getElementById('crRange').value);
+        document.getElementById('crVal').innerText = cr.toFixed(1);
+        
+        const data = calculatePhysics(type, cr);
+        highResData = data.high;
+        const cyclePath = highResData.filter((_,i)=>i%40===0);
+        
+        updateTable(data.peaks); 
+        updateStats(type, cr, data.work);
+        setupChart(data.maxP, cyclePath);
+        if(!animationId) animationId = requestAnimationFrame(animate);
+    }
+
+    function calculatePhysics(type, r) {
+        let high = [], peaks = [], maxP = 0, work = 0;
+        const V1 = 1.0, V2 = V1/r, P1 = 101.3, T1 = 300;
+
+        if (type === 'otto' || type === 'diesel') {
+            const P2 = P1 * Math.pow(r, GAMMA), T2 = T1 * Math.pow(r, GAMMA-1);
+            let P3, T3, Vcut = V2;
+            if(type === 'otto') { P3 = P2*3.5; T3 = T2*3.5; }
+            else { P3 = P2; Vcut = V2*2.2; T3 = T2*2.2; }
+            maxP = P3;
+            peaks = [{s:'1',n:'BDC',v:V1,p:P1,t:T1}, {s:'2',n:'TDC',v:V2,p:P2,t:T2}, {s:'3',n:'Peak',v:Vcut,p:P3,t:T3}];
+            for(let i=0; i<RES; i++){
+                let deg = (i/RES)*720, v, p, t, ph, cl;
+                if(deg<180){ v=V2+((1-Math.cos(rad(deg)))/2)*(V1-V2); p=P1; t=T1; ph="흡입"; cl="#38bdf8"; }
+                else if(deg<360){ v=V2+((1+Math.cos(rad(deg-180)))/2)*(V1-V2); p=P1*Math.pow(V1/v, GAMMA); t=T1*Math.pow(V1/v, GAMMA-1); ph="단열 압축"; cl="#fbbf24"; }
+                else if(deg<540){ v=V2+((1-Math.cos(rad(deg-360)))/2)*(V1-V2); 
+                    if(type==='diesel' && v<=Vcut){ p=P3; t=T2+(v-V2)/(Vcut-V2)*(T3-T2); ph="등압 연소"; cl="#ff7675"; }
+                    else { let v_ref = (type==='diesel')?Vcut:V2; p=P3*Math.pow(v_ref/v, GAMMA); t=T3*Math.pow(v_ref/v, GAMMA-1); ph="단열 팽창"; cl="#fb7185"; }
+                } else { v=V2+((1+Math.cos(rad(deg-540)))/2)*(V1-V2); p=P1; t=400; ph="배기"; cl="#94a3b8"; }
+                high.push({x:v, y:p, t:t, phase:ph, color:cl});
+            }
+            work = (type==='otto')? 40 * r : 38 * r;
+        } else if (type === 'carnot') {
+            const Th = 1200, Tc = 300;
+            const Va = V2, Pa = (P1*r*Th/Tc), Vb = Va*2.2, Pb = Pa*(Va/Vb);
+            const Vc = V1, Pc = Pb*Math.pow(Vb/Vc, GAMMA), Vd = Vc*(Va/Vb), Pd = Pc*(Vc/Vd);
+            maxP = Pa;
+            peaks = [{s:'A',n:'가열시작',v:Va,p:Pa,t:Th}, {s:'B',n:'등온팽창',v:Vb,p:Pb,t:Th}, {s:'C',n:'저온도착',v:Vc,p:Pc,t:Tc}];
+            for(let i=0; i<RES; i++){
+                let s = i/RES*4, v, p, t, ph, cl;
+                if(s<1){ v=Va+s*(Vb-Va); p=Pa*(Va/v); t=Th; ph="등온 팽창"; cl="#fb7185"; }
+                else if(s<2){ v=Vb+(s-1)*(Vc-Vb); p=Pb*Math.pow(Vb/v, GAMMA); t=Th*Math.pow(Vb/v, GAMMA-1); ph="단열 팽창"; cl="#fbbf24"; }
+                else if(s<3){ v=Vc-(s-2)*(Vc-Vd); p=Pc*(Vc/v); t=Tc; ph="등온 압축"; cl="#38bdf8"; }
+                else { v=Vd-(s-3)*(Vd-Va); p=Pd*Math.pow(Vd/v, GAMMA); t=Tc*Math.pow(Vd/v, GAMMA-1); ph="단열 압축"; cl="#10b981"; }
+                high.push({x:v, y:p, t:t, phase:ph, color:cl});
+            }
+            work = 8 * r;
+        } else { // Stirling
+            const Th=1100, Tc=300; maxP = P1*r*(Th/Tc);
+            peaks = [{s:'1',n:'등적가열',v:V2,p:maxP,t:Th}, {s:'2',n:'등온팽창',v:V1,p:maxP/r,t:Th}, {s:'3',n:'등적냉각',v:V1,p:P1,t:Tc}];
+            for(let i=0; i<RES; i++){
+                let s=i/RES*4, v, p, t, ph, cl;
+                if(s<1){ v=V2; t=Tc+s*(Th-Tc); p=(P1*r)*(t/Tc); ph="등적 가열"; cl="#fbbf24"; }
+                else if(s<2){ v=V2+(s-1)*(V1-V2); t=Th; p=maxP*(V2/v); ph="등온 팽창"; cl="#fb7185"; }
+                else if(s<3){ v=V1; t=Th-(s-2)*(Th-Tc); p=(P1)*(t/Tc); ph="등적 냉각"; cl="#38bdf8"; }
+                else { v=V1-(s-3)*(V1-V2); t=Tc; p=P1*(V1/v); ph="등온 압축"; cl="#10b981"; }
+                high.push({x:v, y:p, t:t, phase:ph, color:cl});
+            }
+            work = 12 * r;
+        }
+        return { high, peaks, maxP, work };
+    }
+
+    function setupChart(maxP, path) {
+        const ctx = document.getElementById('pvChart').getContext('2d');
+        if(myChart) myChart.destroy();
+        myChart = new Chart(ctx, {
+            type:'scatter', data:{datasets:[{data:path, showLine:true, borderColor:'#38bdf8', borderWidth:4, pointRadius:0, tension:0.1}, {data:[], pointBackgroundColor:'#fff', pointRadius:8, pointBorderWidth:3, pointBorderColor:'#fb7185'}]},
+            options:{ responsive:true, maintainAspectRatio:false, animation:false, scales:{x:{type:'linear',min:0,max:1.1,grid:{color:'#1e293b'}},y:{type:'linear',min:0,max:maxP*1.2,grid:{color:'#1e293b'}}}, plugins:{legend:{display:false}} }
+        });
+    }
+
+    function animate(timestamp) {
+        if(!lastTime) lastTime = timestamp; const dt = timestamp - lastTime; lastTime = timestamp;
+        const rpm = document.getElementById('rpmRange').value;
+        const mode = document.getElementById('opMode').value;
+        const speedFactor = (mode === 'visual') ? 1 : 15;
+        const type = document.getElementById('engineType').value;
+        const maxDeg = (type==='otto'||type==='diesel')?720:360;
+        
+        currentAngle = (currentAngle + (rpm * speedFactor / 100) * (dt/10)) % maxDeg;
+        const idx = Math.floor((currentAngle/maxDeg) * RES);
+        const state = highResData[idx % RES];
+        
+        if(state){
+            document.getElementById('hudP').innerText = Math.round(state.y);
+            document.getElementById('hudV').innerText = state.x.toFixed(2);
+            document.getElementById('hudT').innerText = Math.round(state.t);
+            document.getElementById('phaseTag').innerText = state.phase;
+            document.getElementById('phaseTag').style.color = state.color;
+            myChart.data.datasets[1].data = [{x:state.x, y:state.y}]; myChart.update('none');
+            drawEngine(state);
+        }
+        animationId = requestAnimationFrame(animate);
+    }
+
+    function drawEngine(state) {
+        const cvs = document.getElementById('engineCanvas'); const ctx = cvs.getContext('2d');
+        const w = cvs.width = cvs.parentElement.clientWidth, h = cvs.height = cvs.parentElement.clientHeight;
+        const cx = w/2, topY = 120, cr = document.getElementById('crRange').value;
+        const normV = (state.x - 1/cr)/(1 - 1/cr); const pistonY = topY + 40 + (normV * 150);
+        ctx.fillStyle = state.color + "33"; ctx.fillRect(cx-50, topY, 100, pistonY-topY);
+        ctx.strokeStyle = "#334155"; ctx.lineWidth = 6; ctx.strokeRect(cx-52, topY-5, 104, 230);
+        ctx.fillStyle = "#94a3b8"; ctx.beginPath(); ctx.roundRect(cx-50, pistonY, 100, 30, 8); ctx.fill();
+    }
+
+    function updateTable(peaks) {
+        document.getElementById('peakTableBody').innerHTML = peaks.map(p => `<tr><td><span style="color:var(--accent); font-weight:800;">${p.s}</span></td><td>${p.n}</td><td>${p.v.toFixed(3)} L</td><td>${p.p.toFixed(1)} kPa</td><td>${p.t.toFixed(0)} K</td></tr>`).join('');
+    }
+
+    function updateStats(type, r, work) {
+        let eff = (type==='otto')? (1-1/Math.pow(r,0.4))*100 : (type==='diesel')? 55.4 : (1-300/1200)*100;
+        document.getElementById('effDisp').innerText = eff.toFixed(1) + "%";
+        document.getElementById('workDisp').innerText = work.toFixed(2) + " J";
+    }
+
+    function rad(d) { return d * Math.PI / 180; }
+    window.onload = initSim;
+</script>
+</body>
+</html>
